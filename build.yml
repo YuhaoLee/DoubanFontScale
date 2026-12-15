@@ -1,0 +1,55 @@
+name: Build Dylib
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build DoubanFontScale.dylib (arm64)
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
+            VERSION="dev-$(git rev-parse --short HEAD)"
+          fi
+
+          xcrun --sdk iphoneos clang -dynamiclib \
+            -arch arm64 \
+            -miphoneos-version-min=15.0 \
+            -fobjc-arc \
+            -Wall -Wextra -Werror \
+            -DDFS_VERSION="\"${VERSION}\"" \
+            -framework Foundation \
+            -framework UIKit \
+            -framework WebKit \
+            -install_name @rpath/DoubanFontScale.dylib \
+            -o DoubanFontScale.dylib \
+            DoubanFontScale.m
+
+          ls -lh DoubanFontScale.dylib
+          file DoubanFontScale.dylib
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DoubanFontScale-dylib
+          path: DoubanFontScale.dylib
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: DoubanFontScale.dylib
+          generate_release_notes: true
