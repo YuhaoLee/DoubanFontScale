@@ -2,13 +2,16 @@
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
 #import <objc/runtime.h>
+#include <math.h>
+#include <stdlib.h>
 
 #ifndef DFS_VERSION
-#define DFS_VERSION @"1.0.0"
+#define DFS_VERSION @"1.1.0"
 #endif
 
 static NSString *const kDFSLastShownVersionKey = @"DFS_LastShownVersion";
 static NSString *const kDFSFontScaleKey        = @"DFS_FontScale";
+static NSString *const kDFSProtectBarsKey      = @"DFS_ProtectBars";
 
 static const void *kDFSFontScaledFlagKey = &kDFSFontScaledFlagKey;
 static const void *kDFSAttrScaledFlagKey = &kDFSAttrScaledFlagKey;
@@ -30,12 +33,41 @@ static void DFSSetScale(CGFloat scale) {
     [defaults synchronize];
 }
 
+static BOOL DFSProtectBarsEnabled(void) {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    if ([defaults objectForKey:kDFSProtectBarsKey] == nil) {
+        return YES;
+    }
+    return [defaults boolForKey:kDFSProtectBarsKey];
+}
+
+static void DFSSetProtectBarsEnabled(BOOL enabled) {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    [defaults setBool:enabled forKey:kDFSProtectBarsKey];
+    [defaults synchronize];
+}
+
+static BOOL DFSIsInsideProtectedBar(UIView *view) {
+    if (!DFSProtectBarsEnabled() || !view) {
+        return NO;
+    }
+    UIView *cur = view.superview;
+    for (int i = 0; i < 8 && cur != nil; i++) {
+        if ([cur isKindOfClass:[UITabBar class]] ||
+            [cur isKindOfClass:[UINavigationBar class]]) {
+            return YES;
+        }
+        cur = cur.superview;
+    }
+    return NO;
+}
+
 static UIFont * DFSScaledFontIfNeeded(UIFont *font) {
     if (!font) {
         return nil;
     }
     CGFloat scale = DFSCurrentScale();
-    if (fabs(scale - 1.0) < 0.01) {
+    if (fabs(scale - 1.0) < 0.005) {
         return font;
     }
     if ([objc_getAssociatedObject(font, kDFSFontScaledFlagKey) boolValue]) {
@@ -55,7 +87,7 @@ static NSAttributedString * DFSScaledAttributedStringIfNeeded(NSAttributedString
         return attrStr;
     }
     CGFloat scale = DFSCurrentScale();
-    if (fabs(scale - 1.0) < 0.01) {
+    if (fabs(scale - 1.0) < 0.005) {
         return attrStr;
     }
     if ([objc_getAssociatedObject(attrStr, kDFSAttrScaledFlagKey) boolValue]) {
@@ -127,6 +159,69 @@ static UIViewController * DFSTopViewController(UIViewController *root) {
     }
 }
 
++ (void)confirmRestartWithTitle:(NSString *)title message:(NSString *)message {
+    UIWindow *window = DFSFindKeyWindow();
+    UIViewController *topVC = DFSTopViewController(window.rootViewController);
+    if (!topVC) {
+        return;
+    }
+
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
+                                                                   message:message
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"稍后手动重启" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"立即退出 App"
+                                              style:UIAlertActionStyleDestructive
+                                            handler:^(UIAlertAction *action) {
+        (void)action;
+        exit(0);
+    }]];
+    [topVC presentViewController:alert animated:YES completion:nil];
+}
+
++ (void)presentCustomScaleAlert {
+    UIWindow *window = DFSFindKeyWindow();
+    UIViewController *topVC = DFSTopViewController(window.rootViewController);
+    if (!topVC) {
+        return;
+    }
+
+    CGFloat currentPercent = DFSCurrentScale() * 100.0;
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"自定义字体比例"
+                                                                   message:@"请输入 80 ~ 160 之间的百分比数字（例如 115）"
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *textField) {
+        textField.keyboardType = UIKeyboardTypeDecimalPad;
+        textField.placeholder = @"80 ~ 160";
+        textField.text = [NSString stringWithFormat:@"%.0f", currentPercent];
+        textField.clearButtonMode = UITextFieldViewModeWhileEditing;
+    }];
+
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"确定"
+                                              style:UIAlertActionStyleDefault
+                                            handler:^(UIAlertAction *action) {
+        (void)action;
+        NSString *raw = alert.textFields.firstObject.text ?: @"";
+        NSString *trimmed = [raw stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        double percent = [trimmed doubleValue];
+        if (trimmed.length == 0 || percent < 80.0 || percent > 160.0) {
+            UIAlertController *err = [UIAlertController alertControllerWithTitle:@"输入无效"
+                                                                         message:@"请输入 80 到 160 之间的数字"
+                                                                  preferredStyle:UIAlertControllerStyleAlert];
+            [err addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
+            [topVC presentViewController:err animated:YES completion:nil];
+            return;
+        }
+        DFSSetScale((CGFloat)(percent / 100.0));
+        NSString *msg = [NSString stringWithFormat:@"已设置字体比例为 %.0f%%，需要重启 App 才能全局生效。", percent];
+        [self confirmRestartWithTitle:@"设置已保存" message:msg];
+    }]];
+
+    [topVC presentViewController:alert animated:YES completion:nil];
+}
+
 + (void)presentSettingsMenu {
     UIWindow *window = DFSFindKeyWindow();
     UIViewController *topVC = DFSTopViewController(window.rootViewController);
@@ -135,8 +230,9 @@ static UIViewController * DFSTopViewController(UIViewController *root) {
     }
 
     CGFloat current = DFSCurrentScale();
+    BOOL protectBars = DFSProtectBarsEnabled();
     NSString *title = [NSString stringWithFormat:@"DoubanFontScale v%@", DFS_VERSION];
-    NSString *message = [NSString stringWithFormat:@"当前字体比例：%.0f%%\n选择新比例后，重启 App 即可全局生效", current * 100.0];
+    NSString *message = [NSString stringWithFormat:@"当前字体比例：%.0f%%\n修改比例或开关后，重启 App 即可全局生效", current * 100.0];
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
                                                                    message:message
                                                             preferredStyle:UIAlertControllerStyleActionSheet];
@@ -144,24 +240,43 @@ static UIViewController * DFSTopViewController(UIViewController *root) {
     NSArray<NSNumber *> *scales = @[@(1.0), @(1.1), @(1.15), @(1.2), @(1.3), @(1.4)];
     for (NSNumber *s in scales) {
         CGFloat val = (CGFloat)s.doubleValue;
-        BOOL isSelected = fabs(val - current) < 0.01;
+        BOOL isSelected = fabs(val - current) < 0.005;
         NSString *itemTitle = [NSString stringWithFormat:@"%@ %.0f%%%@",
                                isSelected ? @"✅" : @"⬜",
                                val * 100.0,
-                               fabs(val - 1.0) < 0.01 ? @"（默认）" : @""];
+                               fabs(val - 1.0) < 0.005 ? @"（默认）" : @""];
         [alert addAction:[UIAlertAction actionWithTitle:itemTitle
                                                   style:UIAlertActionStyleDefault
                                                 handler:^(UIAlertAction *action) {
             (void)action;
             DFSSetScale(val);
+            NSString *msg = [NSString stringWithFormat:@"已设置字体比例为 %.0f%%，需要重启 App 才能全局生效。", val * 100.0];
+            [self confirmRestartWithTitle:@"设置已保存" message:msg];
         }]];
     }
+
+    [alert addAction:[UIAlertAction actionWithTitle:@"✏️ 自定义比例..."
+                                              style:UIAlertActionStyleDefault
+                                            handler:^(UIAlertAction *action) {
+        (void)action;
+        [self presentCustomScaleAlert];
+    }]];
+
+    NSString *protectTitle = [NSString stringWithFormat:@"%@ 保护导航栏与底部栏（防截断）", protectBars ? @"✅" : @"⬜"];
+    [alert addAction:[UIAlertAction actionWithTitle:protectTitle
+                                              style:UIAlertActionStyleDefault
+                                            handler:^(UIAlertAction *action) {
+        (void)action;
+        DFSSetProtectBarsEnabled(!protectBars);
+        [self confirmRestartWithTitle:@"设置已保存"
+                              message:@"导航栏与底部栏保护开关已切换，重启 App 后完全生效。"];
+    }]];
 
     [alert addAction:[UIAlertAction actionWithTitle:@"关闭" style:UIAlertActionStyleCancel handler:nil]];
 
     if (alert.popoverPresentationController) {
         alert.popoverPresentationController.sourceView = topVC.view;
-   alert.popoverPresentationController.sourceRect = CGRectMake(topVC.view.bounds.size.width / 2.0, topVC.view.bounds.size.height / 2.0, 1, 1);
+        alert.popoverPresentationController.sourceRect = CGRectMake(topVC.view.bounds.size.width / 2.0, topVC.view.bounds.size.height / 2.0, 1, 1);
         alert.popoverPresentationController.permittedArrowDirections = 0;
     }
 
@@ -261,12 +376,12 @@ static void DFSSwizzleMethod(Class cls, SEL origSel, SEL swizSel) {
     }
 }
 
-#pragma mark - UILabel / UITextView / WKWebView Hook
+#pragma mark - UILabel / UITextView / UITextField / WKWebView Hook
 
 @implementation UILabel (DoubanFontScale)
 
 - (void)dfs_setFont:(UIFont *)font {
-    if (self.tag == kDFSToastLabelTag) {
+    if (self.tag == kDFSToastLabelTag || DFSIsInsideProtectedBar(self)) {
         [self dfs_setFont:font];
         return;
     }
@@ -274,7 +389,7 @@ static void DFSSwizzleMethod(Class cls, SEL origSel, SEL swizSel) {
 }
 
 - (void)dfs_setAttributedText:(NSAttributedString *)attributedText {
-    if (self.tag == kDFSToastLabelTag) {
+    if (self.tag == kDFSToastLabelTag || DFSIsInsideProtectedBar(self)) {
         [self dfs_setAttributedText:attributedText];
         return;
     }
@@ -295,12 +410,24 @@ static void DFSSwizzleMethod(Class cls, SEL origSel, SEL swizSel) {
 
 @end
 
+@implementation UITextField (DoubanFontScale)
+
+- (void)dfs_setFont:(UIFont *)font {
+    [self dfs_setFont:DFSScaledFontIfNeeded(font)];
+}
+
+- (void)dfs_setAttributedText:(NSAttributedString *)attributedText {
+    [self dfs_setAttributedText:DFSScaledAttributedStringIfNeeded(attributedText)];
+}
+
+@end
+
 @implementation WKWebView (DoubanFontScale)
 
 - (instancetype)dfs_initWithFrame:(CGRect)frame configuration:(WKWebViewConfiguration *)configuration {
     CGFloat scale = DFSCurrentScale();
-    if (fabs(scale - 1.0) >= 0.01 && configuration) {
-        NSString *js = [NSString stringWithFormat:@"document.documentElement.style.webkitTextSizeAdjust = '%.0f%%';", scale * 100.0];
+    if (fabs(scale - 1.0) >= 0.005 && configuration) {
+        NSString *js = [NSString stringWithFormat:@"document.documentElement.style.setProperty('-webkit-text-size-adjust', '%.0f%%', 'important');", scale * 100.0];
         WKUserScript *script = [[WKUserScript alloc] initWithSource:js
                                                       injectionTime:WKUserScriptInjectionTimeAtDocumentEnd
                                                    forMainFrameOnly:NO];
@@ -325,6 +452,8 @@ static void DFSSwizzleMethod(Class cls, SEL origSel, SEL swizSel) {
         DFSSwizzleMethod([UILabel class], @selector(setAttributedText:), @selector(dfs_setAttributedText:));
         DFSSwizzleMethod([UITextView class], @selector(setFont:), @selector(dfs_setFont:));
         DFSSwizzleMethod([UITextView class], @selector(setAttributedText:), @selector(dfs_setAttributedText:));
+        DFSSwizzleMethod([UITextField class], @selector(setFont:), @selector(dfs_setFont:));
+        DFSSwizzleMethod([UITextField class], @selector(setAttributedText:), @selector(dfs_setAttributedText:));
         DFSSwizzleMethod([WKWebView class], @selector(initWithFrame:configuration:), @selector(dfs_initWithFrame:configuration:));
     });
 
