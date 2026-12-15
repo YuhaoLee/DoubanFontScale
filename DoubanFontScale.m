@@ -6,7 +6,7 @@
 #include <stdlib.h>
 
 #ifndef DFS_VERSION
-#define DFS_VERSION @"1.1.0"
+#define DFS_VERSION @"1.1.1"
 #endif
 
 static NSString *const kDFSLastShownVersionKey = @"DFS_LastShownVersion";
@@ -15,6 +15,8 @@ static NSString *const kDFSProtectBarsKey      = @"DFS_ProtectBars";
 
 static const void *kDFSFontScaledFlagKey = &kDFSFontScaledFlagKey;
 static const void *kDFSAttrScaledFlagKey = &kDFSAttrScaledFlagKey;
+static const void *kDFSOrigFontKey       = &kDFSOrigFontKey;
+static const void *kDFSOrigAttrKey       = &kDFSOrigAttrKey;
 static const NSInteger kDFSToastLabelTag = 952801;
 
 #pragma mark - 缩放配置读写
@@ -45,6 +47,24 @@ static void DFSSetProtectBarsEnabled(BOOL enabled) {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     [defaults setBool:enabled forKey:kDFSProtectBarsKey];
     [defaults synchronize];
+}
+
+static BOOL DFSIsInsideAlert(UIView *view) {
+    if (!view) {
+        return NO;
+    }
+    if (view.window && view.window.windowLevel > UIWindowLevelNormal) {
+        return YES;
+    }
+    UIView *cur = view;
+    for (int i = 0; i < 12 && cur != nil; i++) {
+        NSString *clsName = NSStringFromClass([cur class]);
+        if ([clsName containsString:@"AlertController"]) {
+            return YES;
+        }
+        cur = cur.superview;
+    }
+    return NO;
 }
 
 static BOOL DFSIsInsideProtectedBar(UIView *view) {
@@ -381,7 +401,51 @@ static void DFSSwizzleMethod(Class cls, SEL origSel, SEL swizSel) {
 @implementation UILabel (DoubanFontScale)
 
 - (void)dfs_setFont:(UIFont *)font {
-    if (self.tag == kDFSToastLabelTag || DFSIsInsideProtectedBar(self)) {
+    if (self.tag == kDFSToastLabelTag || DFSIsInsideAlert(self) || DFSIsInsideProtectedBar(self)) {
+        [self dfs_setFont:font];
+        return;
+    }
+    if (self.window == nil && font && ![objc_getAssociatedObject(font, kDFSFontScaledFlagKey) boolValue]) {
+        objc_setAssociatedObject(self, kDFSOrigFontKey, font, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    [self dfs_setFont:DFSScaledFontIfNeeded(font)];
+}
+
+- (void)dfs_setAttributedText:(NSAttributedString *)attributedText {
+    if (self.tag == kDFSToastLabelTag || DFSIsInsideAlert(self) || DFSIsInsideProtectedBar(self)) {
+        [self dfs_setAttributedText:attributedText];
+        return;
+    }
+    if (self.window == nil && attributedText && ![objc_getAssociatedObject(attributedText, kDFSAttrScaledFlagKey) boolValue]) {
+        objc_setAssociatedObject(self, kDFSOrigAttrKey, attributedText, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    }
+    [self dfs_setAttributedText:DFSScaledAttributedStringIfNeeded(attributedText)];
+}
+
+- (void)dfs_didMoveToWindow {
+    [self dfs_didMoveToWindow];
+    if (self.window) {
+        if (self.tag != kDFSToastLabelTag && (DFSIsInsideAlert(self) || DFSIsInsideProtectedBar(self))) {
+            UIFont *origFont = objc_getAssociatedObject(self, kDFSOrigFontKey);
+            if (origFont && [objc_getAssociatedObject(self.font, kDFSFontScaledFlagKey) boolValue]) {
+                [self dfs_setFont:origFont];
+            }
+            NSAttributedString *origAttr = objc_getAssociatedObject(self, kDFSOrigAttrKey);
+            if (origAttr && [objc_getAssociatedObject(self.attributedText, kDFSAttrScaledFlagKey) boolValue]) {
+                [self dfs_setAttributedText:origAttr];
+            }
+        }
+        objc_setAssociatedObject(self, kDFSOrigFontKey, nil, OBJC_ASSOCIATION_ASSIGN);
+        objc_setAssociatedObject(self, kDFSOrigAttrKey, nil, OBJC_ASSOCIATION_ASSIGN);
+    }
+}
+
+@end
+
+@implementation UITextView (DoubanFontScale)
+
+- (void)dfs_setFont:(UIFont *)font {
+    if (DFSIsInsideAlert(self)) {
         [self dfs_setFont:font];
         return;
     }
@@ -389,7 +453,7 @@ static void DFSSwizzleMethod(Class cls, SEL origSel, SEL swizSel) {
 }
 
 - (void)dfs_setAttributedText:(NSAttributedString *)attributedText {
-    if (self.tag == kDFSToastLabelTag || DFSIsInsideProtectedBar(self)) {
+    if (DFSIsInsideAlert(self)) {
         [self dfs_setAttributedText:attributedText];
         return;
     }
@@ -398,25 +462,21 @@ static void DFSSwizzleMethod(Class cls, SEL origSel, SEL swizSel) {
 
 @end
 
-@implementation UITextView (DoubanFontScale)
-
-- (void)dfs_setFont:(UIFont *)font {
-    [self dfs_setFont:DFSScaledFontIfNeeded(font)];
-}
-
-- (void)dfs_setAttributedText:(NSAttributedString *)attributedText {
-    [self dfs_setAttributedText:DFSScaledAttributedStringIfNeeded(attributedText)];
-}
-
-@end
-
 @implementation UITextField (DoubanFontScale)
 
 - (void)dfs_setFont:(UIFont *)font {
+    if (DFSIsInsideAlert(self)) {
+        [self dfs_setFont:font];
+        return;
+    }
     [self dfs_setFont:DFSScaledFontIfNeeded(font)];
 }
 
 - (void)dfs_setAttributedText:(NSAttributedString *)attributedText {
+    if (DFSIsInsideAlert(self)) {
+        [self dfs_setAttributedText:attributedText];
+        return;
+    }
     [self dfs_setAttributedText:DFSScaledAttributedStringIfNeeded(attributedText)];
 }
 
@@ -450,6 +510,7 @@ static void DFSSwizzleMethod(Class cls, SEL origSel, SEL swizSel) {
     dispatch_once(&onceToken, ^{
         DFSSwizzleMethod([UILabel class], @selector(setFont:), @selector(dfs_setFont:));
         DFSSwizzleMethod([UILabel class], @selector(setAttributedText:), @selector(dfs_setAttributedText:));
+        DFSSwizzleMethod([UILabel class], @selector(didMoveToWindow), @selector(dfs_didMoveToWindow));
         DFSSwizzleMethod([UITextView class], @selector(setFont:), @selector(dfs_setFont:));
         DFSSwizzleMethod([UITextView class], @selector(setAttributedText:), @selector(dfs_setAttributedText:));
         DFSSwizzleMethod([UITextField class], @selector(setFont:), @selector(dfs_setFont:));
