@@ -161,7 +161,7 @@ static UIViewController * DFSTopViewController(UIViewController *root) {
 
     if (alert.popoverPresentationController) {
         alert.popoverPresentationController.sourceView = topVC.view;
-        alert.popoverPresentationController.sourceRect = CGRectMake(CGRectGetMidX(topVC.view.bounds), CGRectGetMidY(topVC.view.bounds), 1, 1);
+   alert.popoverPresentationController.sourceRect = CGRectMake(topVC.view.bounds.size.width / 2.0, topVC.view.bounds.size.height / 2.0, 1, 1);
         alert.popoverPresentationController.permittedArrowDirections = 0;
     }
 
