@@ -1,17 +1,17 @@
-&lt;div align=&quot;center&quot;&gt;
+<div align="center">
 
-&lt;h1&gt;DoubanFontScale&lt;/h1&gt;
+<h1>DoubanFontScale</h1>
 
-&lt;p&gt;
-  &lt;a href=&quot;https://github.com/YuhaoLee/DoubanFontScale/releases&quot;&gt;&lt;img src=&quot;https://img.shields.io/github/v/release/YuhaoLee/DoubanFontScale?label=Version&amp;color=blue&quot; alt=&quot;Version&quot;&gt;&lt;/a&gt;
-  &lt;img src=&quot;https://img.shields.io/badge/Platform-iOS%2015.0%2B-lightgrey&quot; alt=&quot;Platform&quot;&gt;
-  &lt;img src=&quot;https://img.shields.io/badge/Tech-Objective--C%20Runtime-orange&quot; alt=&quot;Objective-C&quot;&gt;
-  &lt;a href=&quot;https://github.com/YuhaoLee/DoubanFontScale/actions/workflows/build.yml&quot;&gt;&lt;img src=&quot;https://img.shields.io/github/actions/workflow/status/YuhaoLee/DoubanFontScale/build.yml?label=Build&quot; alt=&quot;Build&quot;&gt;&lt;/a&gt;
-&lt;/p&gt;
+<p>
+  <a href="https://github.com/YuhaoLee/DoubanFontScale/releases"><img src="https://img.shields.io/github/v/release/YuhaoLee/DoubanFontScale?label=Version&color=blue" alt="Version"></a>
+  <img src="https://img.shields.io/badge/Platform-iOS%2015.0%2B-lightgrey" alt="Platform">
+  <img src="https://img.shields.io/badge/Tech-Objective--C%20Runtime-orange" alt="Objective-C">
+  <a href="https://github.com/YuhaoLee/DoubanFontScale/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/YuhaoLee/DoubanFontScale/build.yml?label=Build" alt="Build"></a>
+</p>
 
-&lt;p&gt;轻量级 iOS 通用动态库插件（&lt;code&gt;.dylib&lt;/code&gt;），为未适配系统动态字体的豆瓣客户端（支持原版及 DoubanMApp 去广告版）提供全局字体大小缩放调节功能。&lt;/p&gt;
+<p>轻量级 iOS 通用动态库插件（<code>.dylib</code>），为未适配系统动态字体的豆瓣客户端（支持原版及 DoubanMApp 去广告版）提供全局字体大小缩放调节功能。</p>
 
-&lt;/div&gt;
+</div>
 
 ## 功能特性
 
@@ -26,7 +26,7 @@
 
 ## 下载与使用
 
-前往 [Releases](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FYuhaoLee%2FDoubanFontScale%2Freleases) 下载最新版本的 `DoubanFontScale.dylib`。
+前往 [**Releases**](https://github.com/YuhaoLee/DoubanFontScale/releases) 下载最新版本的 `DoubanFontScale.dylib`。
 
 1. 使用 **LCsign**、**轻松签**、**全能签**、**Feather** 或 **Sideloadly** 等签名工具导入目标豆瓣 `.ipa`（如 `DoubanMApp`）。
 2. 在注入插件选项中添加 `DoubanFontScale.dylib`，选择证书完成签名安装。
