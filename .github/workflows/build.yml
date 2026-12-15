@@ -30,7 +30,7 @@ jobs:
             -miphoneos-version-min=15.0 \
             -fobjc-arc \
             -Wall -Wextra -Werror \
-            -DDFS_VERSION="\"${VERSION}\"" \
+            -DDFS_VERSION="@\"${VERSION}\"" \
             -framework Foundation \
             -framework UIKit \
             -framework WebKit \
